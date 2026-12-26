@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Pelin maisema: tausta, pilvet, maa, pallon teline sekä maalin kuva ja tolppa.
@@ -10,6 +11,15 @@ public class SceneArt : MonoBehaviour
     private const float CloudEdge = 75f;      // Pilvi siirtyy tämän jälkeen toiselle reunalle
     private const float ViewHalfHeight = 30f; // Kameran koko 16:9-näytöllä
     private const float ViewAspect = 16f / 9f;
+    private const float TileWidth = 128f;     // Maisemakuvan leveys; kuvat jatkuvat saumattomasti
+    private const float SceneBottom = -32f;
+
+    // Maisemakerros, joka liikkuu kameran mukana sitä enemmän, mitä kauempana se on
+    private class Layer
+    {
+        public Transform transform;
+        public float follow; // 0 = paikallaan maailmassa, 1 = kulkee täysin kameran mukana
+    }
 
     private Material material;
     private int sortingLayer = 0;
@@ -20,6 +30,10 @@ public class SceneArt : MonoBehaviour
 
     private Wind wind;
     private Transform[] clouds;
+    private Transform cloudLayer;
+    private Transform skyLayer;
+    private Transform view;
+    private readonly List<Layer> layers = new List<Layer>();
     private readonly float[] cloudSpeeds = { 1.2f, 0.7f, 0.95f };
 
     void Awake()
@@ -32,39 +46,56 @@ public class SceneArt : MonoBehaviour
         }
 
         // Piirtojärjestys: pallo ja maali ovat tasolla 0
-        float scale = FitToScreen();
-        CreateSprite("Background", new Vector2(0f, 32f * scale - 32f), new Vector2(128f, 64f) * scale, -10);
-        CreateSprite("Ground", new Vector2(0f, -28f), new Vector2(128f * scale, 10f), 5);
+        FitToScreen();
+        view = Camera.main.transform;
+        float skyWidth = 2f * Camera.main.orthographicSize * Camera.main.aspect + 10f;
 
+        // Taivas, tähdet ja aurinko kulkevat kameran mukana vain sivusuunnassa
+        skyLayer = new GameObject("Sky Layer").transform;
+        CreateSprite("Sky", new Vector2(0f, 68f), new Vector2(skyWidth, 200f), -20, skyLayer);
+        CreateSprite("Stars", new Vector2(0f, 125f), new Vector2(128f, 90f), -19, skyLayer);
+        CreateSprite("Sun", new Vector2(11f, 3f), new Vector2(22f, 22f), -18, skyLayer);
+
+        cloudLayer = new GameObject("Cloud Layer").transform;
         clouds = new Transform[]
         {
-            CreateSprite("Cloud", new Vector2(-34f, 21f), new Vector2(20f, 9.5f), -9),
-            CreateSprite("Cloud", new Vector2(4f, 15f), new Vector2(15f, 7.1f), -9),
-            CreateSprite("Cloud", new Vector2(33f, 23f), new Vector2(18f, 8.5f), -9)
+            CreateSprite("Cloud", new Vector2(-34f, 21f), new Vector2(20f, 9.5f), -16, cloudLayer),
+            CreateSprite("Cloud", new Vector2(4f, 15f), new Vector2(15f, 7.1f), -16, cloudLayer),
+            CreateSprite("Cloud", new Vector2(33f, 23f), new Vector2(18f, 8.5f), -16, cloudLayer)
         };
+
+        CreateLayer("Background", 8f, SceneBottom, 0.85f, -15); // Vuoret
+        CreateLayer("Hills", -4f, SceneBottom, 0.6f, -14);
+        CreateLayer("NearHill", -18f, SceneBottom, 0.3f, -13);
+        CreateLayer("Ground", -23f, -33f, 0f, 5);
     }
 
-    // Sovittaa näkymän eri muotoisille näytöille: koko pelialue näkyy aina.
-    // Palauttaa, kuinka paljon taustaa pitää suurentaa, jotta se peittää ruudun.
-    private static float FitToScreen()
+    // Kerros koostuu vierekkäisistä kopioista, joten se ei lopu kesken
+    private void CreateLayer(string artName, float top, float bottom, float follow, int order)
     {
-        Camera view = Camera.main;
-        if (view == null)
+        Layer layer = new Layer();
+        layer.transform = new GameObject("Layer " + artName).transform;
+        layer.follow = follow;
+
+        for (int i = -1; i <= 2; i++)
         {
-            return 1f;
+            CreateSprite(artName, new Vector2(i * TileWidth, (top + bottom) / 2f),
+                new Vector2(TileWidth, top - bottom), order, layer.transform);
         }
 
-        // Kapealla näytöllä kamera loittonee, mutta maa pysyy ruudun alareunassa
-        float halfHeight = ViewHalfHeight * Mathf.Max(1f, ViewAspect / view.aspect);
-        view.orthographicSize = halfHeight;
-        Vector3 position = view.transform.position;
-        position.y = halfHeight - ViewHalfHeight;
-        view.transform.position = position;
+        layers.Add(layer);
+    }
 
-        // Kahden yksikön vara kameran tärähdykselle
-        float neededWidth = (halfHeight * view.aspect + 2f) / 64f;
-        float neededHeight = (2f * halfHeight + 4f) / 64f;
-        return Mathf.Max(1f, neededWidth, neededHeight);
+    // Sovittaa näkymän eri muotoisille näytöille: pelialue näkyy aina koko korkeudeltaan.
+    // Kapealla näytöllä kamera loittonee, mutta maa pysyy ruudun alareunassa.
+    private static void FitToScreen()
+    {
+        Camera camera = Camera.main;
+        float halfHeight = ViewHalfHeight * Mathf.Max(1f, ViewAspect / camera.aspect);
+        camera.orthographicSize = halfHeight;
+        Vector3 position = camera.transform.position;
+        position.y = halfHeight - ViewHalfHeight;
+        camera.transform.position = position;
     }
 
     // startPosition: pallon lähtöpaikka, sceneWind: tuuli, joka liikuttaa pilviä
@@ -101,7 +132,7 @@ public class SceneArt : MonoBehaviour
         float windSpeed = wind != null ? wind.VisibleLevel * 0.8f : 0f;
         for (int i = 0; i < clouds.Length; i++)
         {
-            Vector3 position = clouds[i].position;
+            Vector3 position = clouds[i].localPosition;
             position.x += (cloudSpeeds[i] + windSpeed) * Time.unscaledDeltaTime;
             if (position.x > CloudEdge)
             {
@@ -111,13 +142,28 @@ public class SceneArt : MonoBehaviour
             {
                 position.x = CloudEdge;
             }
-            clouds[i].position = position;
+            clouds[i].localPosition = position;
         }
     }
 
     void LateUpdate()
     {
         UpdatePole();
+        UpdateLayers();
+    }
+
+    private void UpdateLayers()
+    {
+        float x = view.position.x;
+        skyLayer.position = new Vector3(x, 0f, 0f);
+        cloudLayer.position = new Vector3(x * 0.92f, 0f, 0f);
+
+        foreach (Layer layer in layers)
+        {
+            // Kerros siirtyy kuvan leveyden verran, kun kopiot loppuisivat kesken
+            float offset = Mathf.Repeat(x * (1f - layer.follow), TileWidth);
+            layer.transform.position = new Vector3(x - offset, 0f, 0f);
+        }
     }
 
     // Venyttää tolpan maasta maalin alareunaan
@@ -134,10 +180,12 @@ public class SceneArt : MonoBehaviour
     }
 
     // Luo kuvan, jonka koko annetaan pelimaailman yksikköinä
-    private Transform CreateSprite(string artName, Vector2 position, Vector2 size, int order)
+    private Transform CreateSprite(string artName, Vector2 position, Vector2 size, int order,
+        Transform parent = null)
     {
         GameObject artObject = new GameObject("Art " + artName);
-        artObject.transform.position = position;
+        artObject.transform.SetParent(parent, false);
+        artObject.transform.localPosition = position;
 
         Texture2D texture = LoadTexture(artName);
         if (texture == null)

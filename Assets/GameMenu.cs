@@ -304,8 +304,8 @@ public class GameMenu : MonoBehaviour
         CreateText(panel, (mobile ? "TAP" : "SPACE OR CLICK") + ": START AIMING", 32, Color.white, -225f);
         CreateText(panel, (mobile ? "TAP AGAIN" : "AGAIN") + ": LOCK AIM, HOLD FOR POWER", 32, Color.white, -270f);
         CreateText(panel, mobile ? "RELEASE: SHOOT" : "RELEASE: SHOOT     ESC OR P: PAUSE", 32, Color.white, -315f);
-        CreateText(panel, mobile ? "IN FLIGHT: TAP BOOST OR PARACHUTE" : "IN FLIGHT: W = BOOST     S = PARACHUTE", 32, Color.white, -360f);
-        CreateText(panel, BallCombo() + " HITS IN A ROW: BOOST OR PARACHUTE", 30, Yellow, -410f);
+        CreateText(panel, mobile ? "IN FLIGHT: TAP BOOST, PARACHUTE OR SHIELD" : "IN FLIGHT: W = BOOST     S = PARACHUTE     E = SHIELD", 32, Color.white, -360f);
+        CreateText(panel, BallCombo() + " HITS IN A ROW: BOOST, PARACHUTE OR SHIELD", 30, Yellow, -410f);
         CreateText(panel, logic.hitsForSpecialBall + " HITS IN A ROW: SPECIAL BALL", 30, Yellow, -452f);
         CreateText(panel, logic.centersForExtraLife + " CENTER HITS IN A ROW: EXTRA LIFE", 30, Yellow, -494f);
     }

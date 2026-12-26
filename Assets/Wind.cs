@@ -13,6 +13,8 @@ public class Wind : MonoBehaviour
     private Text label;
     private RectTransform arrow;
     private SpriteRenderer[] streaks;
+    private Transform streakLayer; // Kulkee kameran mukana
+    private Transform view;
     private float[] streakSpeeds;
     private float visibleLevel = 0f; // Seuraa tuulta pehmeästi, jotta suunta ei hypähdä
 
@@ -49,11 +51,12 @@ public class Wind : MonoBehaviour
         visibleLevel = Mathf.MoveTowards(visibleLevel, Level, 12f * Time.unscaledDeltaTime);
 
         // Mitä kovempi tuuli, sitä enemmän ja nopeampia viivoja
+        streakLayer.position = new Vector3(view.position.x, view.position.y, 0f);
         float strength = Mathf.Abs(visibleLevel);
         for (int i = 0; i < streaks.Length; i++)
         {
             Transform streak = streaks[i].transform;
-            Vector3 position = streak.position;
+            Vector3 position = streak.localPosition;
             position.x += visibleLevel * streakSpeeds[i] * Time.deltaTime;
 
             if (Mathf.Abs(position.x) > StreakEdge)
@@ -62,7 +65,7 @@ public class Wind : MonoBehaviour
                 position.y = RandomStreakHeight();
             }
 
-            streak.position = position;
+            streak.localPosition = position;
             streaks[i].color = new Color(1f, 1f, 1f, 0.45f * Mathf.Clamp01(strength - i));
         }
     }
@@ -125,15 +128,16 @@ public class Wind : MonoBehaviour
         Sprite sprite = Sprite.Create(texture, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
 
         SpriteRenderer ballRenderer = GetComponent<SpriteRenderer>();
-        Transform parent = new GameObject("Wind Streaks").transform;
+        view = Camera.main.transform;
+        streakLayer = new GameObject("Wind Streaks").transform;
         streaks = new SpriteRenderer[StreakCount];
         streakSpeeds = new float[StreakCount];
 
         for (int i = 0; i < StreakCount; i++)
         {
             GameObject streakObject = new GameObject("Streak");
-            streakObject.transform.SetParent(parent, false);
-            streakObject.transform.position =
+            streakObject.transform.SetParent(streakLayer, false);
+            streakObject.transform.localPosition =
                 new Vector3(Random.Range(-StreakEdge, StreakEdge), RandomStreakHeight(), 0f);
             streakObject.transform.localScale = new Vector3(Random.Range(4f, 8f), 0.18f, 1f);
 

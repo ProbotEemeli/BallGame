@@ -16,6 +16,13 @@ public class TargetHit : MonoBehaviour
     public Vector2 maxPosition = new Vector2(38f, 15f);
     public float minMoveDistance = 8f; // Maali siirtyy aina vähintään tämän verran
 
+    [Header("Kaukaiset maalit")]
+    public int farStartHits = 2;       // Tämän osuman jälkeen maali on ensimmäisen kerran ruudun ulkopuolella
+    [Range(0f, 1f)] public float farChance = 0.6f; // Kuinka usein maali on sen jälkeen kaukana
+    public float nearestFarX = 60f;    // Lähin kaukainen paikka; ruutu loppuu noin kohtaan 53
+    public float distancePerHit = 6f;  // Paljonko kauemmas maali voi siirtyä jokaisesta osumasta
+    public float farthestX = 100f;     // Kauimmainen paikka
+
     [Header("Liike ylös ja alas")]
     [FormerlySerializedAs("movingStartScore")]
     public int movingStartHits = 5;      // Osumien määrä, josta alkaen maali liikkuu
@@ -24,6 +31,18 @@ public class TargetHit : MonoBehaviour
     public float speedPerHit = 0.5f;     // Paljonko nopeus kasvaa jokaisesta osumasta
     public float maxMoveSpeed = 12f;     // Suurin nopeus
     public float moveRange = 7f;         // Liikkeen laajuus ylös ja alas
+
+    [Header("Kivisade")]
+    public int rockStartHits = 4;      // Tämän osuman jälkeen tulee ensimmäinen kivisade
+    [Range(0f, 1f)] public float rockChance = 0.4f; // Kuinka usein sen jälkeen sataa kiviä
+    public float rockInterval = 0.45f; // Kivien väli sekunteina; pienempi = tiheämpi sade
+    public float rockPush = 18f;       // Kuinka kovaa kivi painaa palloa alas
+
+    [Header("Tulivuori")]
+    public int volcanoStartHits = 7;       // Tämän osuman jälkeen tulee ensimmäinen tulivuori
+    [Range(0f, 1f)] public float volcanoChance = 0.35f; // Kuinka usein sen jälkeen, kun ei sada kiviä
+    public float volcanoSleepTime = 1.4f;  // Keskimääräinen tauko purkausten välillä
+    public float volcanoPush = 38f;        // Kuinka kovaa laava heittää palloa ylös
 
     [Header("Este")]
     public int obstacleStartHits = 10;         // Osumien määrä, josta alkaen seinä voi ilmestyä
@@ -41,6 +60,9 @@ public class TargetHit : MonoBehaviour
     }
 
     private Obstacle obstacle;
+    private RockShower rockShower;
+    private Volcano volcano;
+    private BallScript ball;
     private BoxCollider2D box;
     private int hits = 0;         // Osumien määrä tässä pelissä
     private float moveSpeed = 0f; // 0 = maali on paikallaan
@@ -52,7 +74,10 @@ public class TargetHit : MonoBehaviour
     {
         box = GetComponent<BoxCollider2D>();
         CreateCenterMark();
-        obstacle = Obstacle.Create(GetComponent<SpriteRenderer>(), FindFirstObjectByType<BallScript>());
+        ball = FindFirstObjectByType<BallScript>();
+        obstacle = Obstacle.Create(GetComponent<SpriteRenderer>(), ball);
+        rockShower = RockShower.Create(GetComponent<SpriteRenderer>(), ball, rockInterval, rockPush);
+        volcano = Volcano.Create(GetComponent<SpriteRenderer>(), ball, volcanoSleepTime, volcanoPush);
     }
 
     private void Update()
@@ -95,8 +120,7 @@ public class TargetHit : MonoBehaviour
         Vector2 hitPoint = box.ClosestPoint(collision.transform.position);
         bool extraLife = logic.addScore(IsCenter(hitPoint), hitPoint);
 
-        BallScript ball = collision.GetComponent<BallScript>();
-        if (ball != null)
+        if (collision.gameObject == ball.gameObject)
         {
             ball.Effects.Hit(hitPoint);
 
@@ -120,6 +144,8 @@ public class TargetHit : MonoBehaviour
         {
             MoveToRandomPosition();
             UpdateMovement();
+            UpdateRockShower();
+            UpdateVolcano();
             UpdateObstacle();
         }
         else
@@ -165,12 +191,22 @@ public class TargetHit : MonoBehaviour
     {
         Vector3 oldPosition = transform.position;
         Vector3 newPosition = oldPosition;
+        float minX = minPosition.x;
+        float maxX = maxPosition.x;
+
+        // Ensimmäinen kaukainen maali tulee varmasti, seuraavat arvotaan
+        if (hits == farStartHits || (hits > farStartHits && Random.value < farChance))
+        {
+            minX = nearestFarX;
+            maxX = Mathf.Clamp(nearestFarX + (hits - farStartHits + 1) * distancePerHit, nearestFarX, farthestX);
+        }
+
 
         // Arvotaan uusi paikka, kunnes se on riittävän kaukana vanhasta
         for (int i = 0; i < 20; i++)
         {
             newPosition = new Vector3(
-                Random.Range(minPosition.x, maxPosition.x),
+                Random.Range(minX, maxX),
                 Random.Range(minPosition.y, maxPosition.y),
                 oldPosition.z);
 
@@ -183,12 +219,48 @@ public class TargetHit : MonoBehaviour
         transform.position = newPosition;
     }
 
+    // Arpoo, sataako pallon ja maalin välissä kiviä
+    private void UpdateRockShower()
+    {
+        bool first = hits == rockStartHits;
+        bool volcanoTurn = hits == volcanoStartHits; // Ensimmäinen tulivuori esitellään yksinään
+        if (!first && (hits < rockStartHits || volcanoTurn || Random.value > rockChance))
+        {
+            rockShower.Hide();
+            return;
+        }
+
+        // Sade ei yllä pallon lähtöpaikalle eikä maalin päälle
+        const float firstX = -14f;
+        float lastX = Mathf.Max(firstX, transform.position.x - RockShower.HalfWidth - 6f);
+        rockShower.Show(Random.Range(firstX, lastX));
+        ball.PowerUps.OnDanger();
+    }
+
+    // Arpoo, onko pallon ja maalin välissä tulivuori
+    private void UpdateVolcano()
+    {
+        bool first = hits == volcanoStartHits;
+        if (rockShower.IsActive || (!first && (hits < volcanoStartHits || Random.value > volcanoChance)))
+        {
+            volcano.Hide();
+            return;
+        }
+
+        const float firstX = -20f;
+        float lastX = Mathf.Max(firstX, transform.position.x - 16f);
+        volcano.Show(Random.Range(firstX, lastX));
+        ball.PowerUps.OnDanger();
+    }
+
     // Arpoo, tuleeko pallon ja maalin väliin seinä, ja missä ja kuinka korkea se on.
     // Oletusrajoilla maaliin voi aina osua, myös kovimmassa tuulessa.
     private void UpdateObstacle()
     {
         int extraHits = hits - obstacleStartHits;
-        if (extraHits < 0 || Random.value > obstacleChance)
+
+        // Vain yksi vaara kerrallaan
+        if (extraHits < 0 || rockShower.IsActive || volcano.IsActive || Random.value > obstacleChance)
         {
             obstacle.Hide();
             return;

@@ -1,10 +1,11 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Lennon aikana käytettävät lisätoiminnot: räjäytys ja laskuvarjo.
+// Lennon aikana käytettävät lisätoiminnot: räjäytys, laskuvarjo ja kilpi.
 // BallScript lisää tämän itse pelin alkaessa, joten sceneen ei tarvitse lisätä mitään.
 public class PowerUps : MonoBehaviour
 {
+    public const float ShieldRadius = 4f;   // Kuplan säde; pallon säde on 2,5
     private const float BoostPause = 0.25f; // Pienin väli kahden räjäytyksen välillä
 
     private BallScript ball;
@@ -15,7 +16,10 @@ public class PowerUps : MonoBehaviour
 
     private int boosts = 0;
     private int parachutes = 0;
-    private bool nextIsBoost = true;
+    private int shields = 0;
+    private int nextReward = 0; // 0 = räjäytys, 1 = laskuvarjo, 2 = kilpi
+    private bool shieldUnlocked = false;
+    private float shieldTimeLeft = 0f;
     private float lastBoostTime = -10f;
     private bool parachuteOpen = false;
     private bool shotDecided = false; // Maaliin on jo osuttu tällä laukauksella
@@ -23,6 +27,14 @@ public class PowerUps : MonoBehaviour
     private Transform parachute;
     private PowerUpButton boostButton;
     private PowerUpButton parachuteButton;
+    private PowerUpButton shieldButton;
+    private SpriteRenderer shield;
+
+    // Suojaako kupla palloa juuri nyt
+    public bool IsShielded
+    {
+        get { return shieldTimeLeft > 0f; }
+    }
 
     public void Setup(BallScript ballScript, Font font)
     {
@@ -33,11 +45,14 @@ public class PowerUps : MonoBehaviour
         ballRadius = ballCollider.bounds.extents.y;
 
         CreateParachute();
+        CreateShield();
 
         Transform canvas = CreateCanvas();
         bool showKeys = !Application.isMobilePlatform;
         boostButton = PowerUpButton.Create(canvas, font, "Boost", showKeys ? "W" : "", -220f, UseBoost);
         parachuteButton = PowerUpButton.Create(canvas, font, "Parachute", showKeys ? "S" : "", -60f, UseParachute);
+        shieldButton = PowerUpButton.Create(canvas, font, "Shield", showKeys ? "E" : "", -380f, UseShield);
+        shieldButton.gameObject.SetActive(false); // Näkyviin ensimmäisestä vaarasta alkaen
         UpdateButtons();
     }
 
@@ -63,6 +78,8 @@ public class PowerUps : MonoBehaviour
     {
         shotDecided = false;
         CloseParachute();
+        shieldTimeLeft = 0f;
+        shield.enabled = false;
         UpdateButtons();
     }
 
@@ -73,27 +90,57 @@ public class PowerUps : MonoBehaviour
         parachute.gameObject.SetActive(false);
     }
 
-    // Annetaan vuorotellen; jos toinen on täynnä, annetaan toista
+    // Annetaan vuorotellen; täynnä oleva ohitetaan. Kilpi tulee mukaan ensimmäisestä vaarasta alkaen.
     private string GiveNext()
     {
-        bool boostFull = boosts >= ball.maxPowerUps;
-        bool parachuteFull = parachutes >= ball.maxPowerUps;
-        if (boostFull && parachuteFull)
+        // Jos kilvet ovat loppu, seuraava palkinto on aina kilpi
+        if (shieldUnlocked && shields == 0 && ball.maxPowerUps > 0)
         {
-            return "";
+            shields++;
+            return "+1 SHIELD";
         }
 
-        bool giveBoost = parachuteFull || (nextIsBoost && !boostFull);
-        nextIsBoost = !giveBoost;
-
-        if (giveBoost)
+        for (int i = 0; i < 3; i++)
         {
-            boosts++;
-            return "+1 BOOST";
+            int kind = nextReward;
+            nextReward = (nextReward + 1) % 3;
+
+            if (kind == 0 && boosts < ball.maxPowerUps)
+            {
+                boosts++;
+                return "+1 BOOST";
+            }
+
+            if (kind == 1 && parachutes < ball.maxPowerUps)
+            {
+                parachutes++;
+                return "+1 PARACHUTE";
+            }
+
+            if (kind == 2 && shieldUnlocked && shields < ball.maxPowerUps)
+            {
+                shields++;
+                return "+1 SHIELD";
+            }
         }
 
-        parachutes++;
-        return "+1 PARACHUTE";
+        return "";
+    }
+
+    // Kutsutaan, kun kivisade tai tulivuori ilmestyy. Ensimmäisellä kerralla saa yhden kilven.
+    public void OnDanger()
+    {
+        if (shieldUnlocked)
+        {
+            return;
+        }
+
+        shieldUnlocked = true;
+        shields++;
+        shieldButton.gameObject.SetActive(true);
+        ball.logic.ShowPopup("+1 SHIELD", true, transform.position + Vector3.up * 8f);
+        ball.Effects.PowerUp();
+        UpdateButtons();
     }
 
     void Update()
@@ -113,11 +160,19 @@ public class PowerUps : MonoBehaviour
             UseParachute();
         }
 
+        if (Input.GetKeyDown(KeyCode.E))
+        {
+            UseShield();
+        }
+
+        shieldTimeLeft = Mathf.Max(0f, shieldTimeLeft - Time.deltaTime);
         UpdateButtons();
     }
 
     void LateUpdate()
     {
+        UpdateShield();
+
         if (!parachuteOpen)
         {
             return;
@@ -170,10 +225,55 @@ public class PowerUps : MonoBehaviour
         UpdateButtons();
     }
 
+    private void UseShield()
+    {
+        if (!CanUse() || shields <= 0 || IsShielded)
+        {
+            return;
+        }
+
+        shields--;
+        shieldTimeLeft = ball.shieldTime;
+        ball.Effects.Shield();
+        UpdateButtons();
+    }
+
+    // Kupla kulkee pallon mukana, väreilee ja vilkkuu juuri ennen puhkeamistaan
+    private void UpdateShield()
+    {
+        bool ending = shieldTimeLeft < 1f;
+        bool blink = ending && Mathf.Repeat(shieldTimeLeft, 0.2f) < 0.08f;
+        shield.enabled = IsShielded && !blink;
+
+        if (IsShielded)
+        {
+            float wobble = 0.03f * Mathf.Sin(Time.time * 14f);
+            shield.transform.position = transform.position;
+            shield.transform.localScale = new Vector3(1f + wobble, 1f - wobble, 1f);
+        }
+    }
+
     private void UpdateButtons()
     {
+        shieldButton.Show(shields, CanUse() && !IsShielded);
         boostButton.Show(boosts, CanUse());
         parachuteButton.Show(parachutes, CanUse() && !parachuteOpen);
+    }
+
+    private void CreateShield()
+    {
+        SpriteRenderer ballRenderer = GetComponent<SpriteRenderer>();
+        shield = new GameObject("Shield").AddComponent<SpriteRenderer>();
+        Texture2D texture = SceneArt.LoadTexture("Shield");
+        if (texture != null)
+        {
+            shield.sprite = SceneArt.MakeSprite(texture, texture.width / (2f * ShieldRadius));
+        }
+
+        shield.sharedMaterial = ballRenderer.sharedMaterial;
+        shield.sortingLayerID = ballRenderer.sortingLayerID;
+        shield.sortingOrder = ballRenderer.sortingOrder + 1; // Kupla on pallon edessä
+        shield.enabled = false;
     }
 
     private void CreateParachute()

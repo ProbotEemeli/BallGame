@@ -38,8 +38,9 @@ public class GameEffects : MonoBehaviour
     private Color trailColor = Color.white;
     private Vector3 lastTrailPosition;
 
-    private Transform cameraTransform;
-    private Vector3 cameraHome;
+    // Kameran tärähdys juuri nyt; CameraRig lisää tämän kameran paikkaan
+    public Vector2 ShakeOffset { get; private set; }
+
     private float shakeTimeLeft = 0f;
 
     private AudioSource audioSource;
@@ -50,6 +51,11 @@ public class GameEffects : MonoBehaviour
     private AudioClip powerUpSound;
     private AudioClip boostSound;
     private AudioClip parachuteSound;
+    private AudioClip rockHitSound;
+    private AudioClip shieldSound;
+    private AudioClip shieldBlockSound;
+    private AudioClip rumbleSound;
+    private AudioClip eruptionSound;
     private AudioClip gameOverSound;
 
     void Awake()
@@ -65,13 +71,12 @@ public class GameEffects : MonoBehaviour
         powerUpSound = LoadSound("PowerUp");
         boostSound = LoadSound("Boost");
         parachuteSound = LoadSound("Parachute");
+        rockHitSound = LoadSound("RockHit");
+        shieldSound = LoadSound("Shield");
+        shieldBlockSound = LoadSound("ShieldBlock");
+        rumbleSound = LoadSound("Rumble");
+        eruptionSound = LoadSound("Eruption");
         gameOverSound = LoadSound("GameOver");
-
-        if (Camera.main != null)
-        {
-            cameraTransform = Camera.main.transform;
-            cameraHome = cameraTransform.position;
-        }
 
         CreateDots();
     }
@@ -163,6 +168,69 @@ public class GameEffects : MonoBehaviour
         }
     }
 
+    // Kivi osuu palloon
+    public void RockHit(Vector2 position)
+    {
+        PlaySound(rockHitSound, 1f);
+        shakeTimeLeft = ShakeDuration * 0.7f;
+        EmitBurst(position, 14, new Color(0.55f, 0.51f, 0.47f), new Color(0.42f, 0.38f, 0.35f));
+    }
+
+    public void Shield()
+    {
+        PlaySound(shieldSound, 0.8f);
+    }
+
+    // Kivi hajoaa kilpeen
+    public void ShieldBlock(Vector2 position)
+    {
+        PlaySound(shieldBlockSound, 0.9f);
+        EmitBurst(position, 12, new Color(0.65f, 0.92f, 1f), new Color(0.55f, 0.51f, 0.47f));
+    }
+
+    // Pieni jatkuva tärinä; kutsutaan joka ruudulla tulivuoren herätessä
+    public void Rumble()
+    {
+        shakeTimeLeft = Mathf.Max(shakeTimeLeft, ShakeDuration * 0.3f);
+    }
+
+    public void VolcanoWakes(float loudness)
+    {
+        PlaySound(rumbleSound, loudness);
+    }
+
+    public void VolcanoErupts(float loudness)
+    {
+        PlaySound(eruptionSound, loudness);
+        shakeTimeLeft = ShakeDuration;
+    }
+
+    // Harmaa savupilvi, joka nousee ylös
+    public void Smoke(Vector2 position)
+    {
+        Vector2 velocity = new Vector2(Random.Range(-1.5f, 1.5f), Random.Range(5f, 9f));
+        Emit(position, velocity, 0f, Random.Range(2f, 3.5f), new Color(0.35f, 0.36f, 0.4f), 0.7f,
+            Random.Range(0.8f, 1.2f), ballSortingOrder - 4);
+    }
+
+    // Laava heittää palloa
+    public void LavaHit(Vector2 position)
+    {
+        PlaySound(boostSound, 1f);
+        shakeTimeLeft = ShakeDuration;
+        EmitBurst(position, 20, HitColorA, HitColorB);
+    }
+
+    private void EmitBurst(Vector2 position, int count, Color colorA, Color colorB)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 velocity = Random.insideUnitCircle.normalized * Random.Range(6f, 20f);
+            Emit(position, velocity, 40f, Random.Range(0.5f, 1.3f), Color.Lerp(colorA, colorB, Random.value), 1f,
+                Random.Range(0.3f, 0.6f), ballSortingOrder + 2);
+        }
+    }
+
     public void Parachute()
     {
         PlaySound(parachuteSound, 1f);
@@ -192,28 +260,14 @@ public class GameEffects : MonoBehaviour
         }
 
         UpdateDots();
+        UpdateShake();
     }
 
-    void LateUpdate()
+    // Tärähdys vaimenee loppua kohti
+    private void UpdateShake()
     {
-        // Tauon aikana (deltaTime = 0) kamera pysyy paikallaan
-        if (cameraTransform == null || shakeTimeLeft <= 0f || Time.deltaTime <= 0f)
-        {
-            return;
-        }
-
-        shakeTimeLeft -= Time.deltaTime;
-
-        if (shakeTimeLeft <= 0f)
-        {
-            cameraTransform.position = cameraHome;
-            return;
-        }
-
-        // Tärähdys vaimenee loppua kohti
-        float strength = shakeStrength * shakeTimeLeft / ShakeDuration;
-        Vector2 offset = Random.insideUnitCircle * strength;
-        cameraTransform.position = cameraHome + new Vector3(offset.x, offset.y, 0f);
+        shakeTimeLeft = Mathf.Max(0f, shakeTimeLeft - Time.deltaTime);
+        ShakeOffset = Random.insideUnitCircle * shakeStrength * shakeTimeLeft / ShakeDuration;
     }
 
     private void EmitTrail()

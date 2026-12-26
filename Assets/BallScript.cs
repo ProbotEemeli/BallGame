@@ -30,10 +30,16 @@ public class BallScript : MonoBehaviour
     public int maxWind = 10;               // Suurin mahdollinen tuuli, 0 = ei tuulta
     public float windForce = 1f;           // Paljonko yksi tuulen taso kiihdyttää palloa
 
+    public float fullWindDistance = 83f;   // Tätä kauempana olevaan maaliin suurin tuuli pienenee
+
+    [Header("Kentän katselu")]
+    public float lookSpeed = 70f; // Kameran nopeus nuolinäppäimillä
+
     [Header("Lisätoiminnot")]
     public int comboForPowerUp = 2;     // Joka monennesta peräkkäisestä osumasta saa lisätoiminnon
     public int maxPowerUps = 3;         // Montako kutakin voi olla kerralla
     public float boostSpeed = 24f;      // Räjäytyksen antama nopeus ylöspäin
+    public float shieldTime = 4f;       // Kuinka monta sekuntia kilpi kestää
     public float parachuteDrag = 1.8f;  // Laskuvarjon jarrutus; suurempi = hitaampi lento
 
     [Header("Efektit")]
@@ -48,6 +54,8 @@ public class BallScript : MonoBehaviour
     private AimArrow aimArrow;
     private Wind wind;
     private SpecialBall specialBall;
+    private TargetHit target;
+    private CameraRig cameraRig;
 
     public GameEffects Effects { get; private set; }
     public PowerUps PowerUps { get; private set; }
@@ -56,6 +64,12 @@ public class BallScript : MonoBehaviour
     public bool IsBurning
     {
         get { return IsFlying && specialBall.Type == SpecialBall.BallType.Fire; }
+    }
+
+    // Odottaako pallo laukaisua, eli voiko kenttää katsella
+    public bool IsReady
+    {
+        get { return state == State.Ready; }
     }
 
     // Onko pallo ilmassa
@@ -67,6 +81,7 @@ public class BallScript : MonoBehaviour
     void Start()
     {
         transform.position = startPoint.position;
+        target = FindFirstObjectByType<TargetHit>();
         wind = gameObject.AddComponent<Wind>();
         wind.Setup(logic.scoreText.font);
         ChangeWind();
@@ -79,6 +94,10 @@ public class BallScript : MonoBehaviour
         Effects.Setup(soundVolume, cameraShake);
         PowerUps = gameObject.AddComponent<PowerUps>();
         PowerUps.Setup(this, logic.scoreText.font);
+        cameraRig = gameObject.AddComponent<CameraRig>();
+        cameraRig.Setup(this, target.transform);
+        gameObject.AddComponent<TargetMarker>()
+            .Setup(this, target.transform, cameraRig, logic.scoreText.font);
     }
 
     void Update()
@@ -90,6 +109,8 @@ public class BallScript : MonoBehaviour
 
         if (logic.IsPaused)
         {
+            GameInput.CancelPointer();
+
             // Jos tauko alkaa kesken latauksen, palataan tähtäykseen.
             // Muuten pallo lähtisi heti, kun tauko päättyy.
             if (state == State.Charging)
@@ -103,9 +124,14 @@ public class BallScript : MonoBehaviour
         switch (state)
         {
             case State.Ready:
+                // Vetämällä tai nuolinäppäimillä voi katsella kenttää
+                GameInput.TrackPointer();
+                LookAround();
+
                 // Ensimmäinen painallus käynnistää nuolen
-                if (GameInput.ActionDown())
+                if (GameInput.StartPressed())
                 {
+                    GameInput.CancelPointer();
                     aimTime = 0f;
                     UpdateAim();
                     state = State.Aiming;
@@ -150,11 +176,36 @@ public class BallScript : MonoBehaviour
         }
     }
 
+    private void LookAround()
+    {
+        // Maisema liikkuu sormen mukana, joten kamera siirtyy vastakkaiseen suuntaan
+        float distance = -GameInput.DragX * 2f * Camera.main.orthographicSize;
+
+        if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D))
+        {
+            distance += lookSpeed * Time.deltaTime;
+        }
+        if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A))
+        {
+            distance -= lookSpeed * Time.deltaTime;
+        }
+
+        if (distance != 0f)
+        {
+            cameraRig.Preview(distance);
+            TargetMarker.MarkLooked();
+        }
+    }
+
     // Arpoo seuraavan laukauksen tuulen; suurin tuuli kasvaa osumien myötä
     private void ChangeWind()
     {
         int strongest = Mathf.FloorToInt(startMaxWind + logic.Hits * windGrowthPerHit);
-        wind.Randomize(Mathf.Clamp(strongest, 0, maxWind));
+
+        // Pitkällä lennolla tuuli ehtii vaikuttaa kauemmin, joten kaukaiseen maaliin tuulee vähemmän
+        float distance = target.transform.position.x - startPoint.position.x;
+        float limit = maxWind * Mathf.Min(1f, fullWindDistance / distance);
+        wind.Randomize(Mathf.Clamp(strongest, 0, Mathf.FloorToInt(limit)));
     }
 
     private void UpdateAim()
@@ -181,9 +232,16 @@ public class BallScript : MonoBehaviour
         state = State.Flying;
     }
 
-    // Valitsee seuraavan pallon, kun tuuli ja seinä on jo arvottu
-    public void PrepareNextBall(bool wallUp)
+    // Arpoo tuulen ja valitsee pallon, kun maali ja seinä ovat jo uusilla paikoillaan.
+    // targetMoved: siirtyikö maali, eli esitelläänkö sen uusi paikka
+    public void PrepareNextBall(bool wallUp, bool targetMoved)
     {
+        ChangeWind();
+        if (targetMoved)
+        {
+            cameraRig.ShowTarget();
+        }
+
         if (specialBall.Prepare(logic.SpecialReady, wallUp, wind.Level) && logic.HealthScore > 0)
         {
             Effects.PowerUp();
@@ -200,7 +258,6 @@ public class BallScript : MonoBehaviour
         myRigidBody.angularVelocity = 0f;
         myRigidBody.gravityScale = 0;
         powerBar.SetPower(0f);
-        ChangeWind();
         state = State.Ready;
         PowerUps.EndFlight();
     }
