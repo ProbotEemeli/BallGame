@@ -25,6 +25,22 @@ public class TargetHit : MonoBehaviour
     public float maxMoveSpeed = 12f;     // Suurin nopeus
     public float moveRange = 7f;         // Liikkeen laajuus ylös ja alas
 
+    [Header("Este")]
+    public int obstacleStartHits = 10;         // Osumien määrä, josta alkaen seinä voi ilmestyä
+    [Range(0f, 1f)] public float obstacleChance = 0.75f; // Todennäköisyys, että seinä on paikalla
+    public float obstacleMinX = -12f;          // Vasemmanpuoleisin paikka
+    public float obstacleTargetGap = 14f;      // Pienin etäisyys maaliin
+    public float obstacleLowestTop = -12f;     // Matalimman seinän yläreuna
+    public float obstacleStartHighestTop = -6f; // Korkeimman seinän yläreuna, kun seiniä alkaa tulla
+    public float obstacleHighestTop = 0f;      // Yläraja, johon seinän korkeus kasvaa osuma kerrallaan
+
+    // Onko pallon ja maalin välissä seinä
+    public bool IsWallUp
+    {
+        get { return obstacle.IsUp; }
+    }
+
+    private Obstacle obstacle;
     private BoxCollider2D box;
     private int hits = 0;         // Osumien määrä tässä pelissä
     private float moveSpeed = 0f; // 0 = maali on paikallaan
@@ -36,6 +52,7 @@ public class TargetHit : MonoBehaviour
     {
         box = GetComponent<BoxCollider2D>();
         CreateCenterMark();
+        obstacle = Obstacle.Create(GetComponent<SpriteRenderer>(), FindFirstObjectByType<BallScript>());
     }
 
     private void Update()
@@ -76,12 +93,16 @@ public class TargetHit : MonoBehaviour
 
         // Kohta, jossa pallo koskettaa maalia
         Vector2 hitPoint = box.ClosestPoint(collision.transform.position);
-        logic.addScore(IsCenter(hitPoint), hitPoint);
+        bool extraLife = logic.addScore(IsCenter(hitPoint), hitPoint);
 
         BallScript ball = collision.GetComponent<BallScript>();
         if (ball != null)
         {
             ball.Effects.Hit(hitPoint);
+            if (extraLife)
+            {
+                ball.Effects.PowerUp();
+            }
         }
     }
 
@@ -92,6 +113,7 @@ public class TargetHit : MonoBehaviour
         {
             MoveToRandomPosition();
             UpdateMovement();
+            UpdateObstacle();
         }
         else
         {
@@ -152,6 +174,22 @@ public class TargetHit : MonoBehaviour
         }
 
         transform.position = newPosition;
+    }
+
+    // Arpoo, tuleeko pallon ja maalin väliin seinä, ja missä ja kuinka korkea se on.
+    // Oletusrajoilla maaliin voi aina osua, myös kovimmassa tuulessa.
+    private void UpdateObstacle()
+    {
+        int extraHits = hits - obstacleStartHits;
+        if (extraHits < 0 || Random.value > obstacleChance)
+        {
+            obstacle.Hide();
+            return;
+        }
+
+        float maxX = Mathf.Max(obstacleMinX, transform.position.x - obstacleTargetGap);
+        float highestTop = Mathf.Min(obstacleStartHighestTop + extraHits, obstacleHighestTop);
+        obstacle.Show(Random.Range(obstacleMinX, maxX), Random.Range(obstacleLowestTop, highestTop));
     }
 
     // Päivittää nopeuden osumien mukaan ja liikealueen uuden paikan ympärille

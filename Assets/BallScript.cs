@@ -41,8 +41,15 @@ public class BallScript : MonoBehaviour
     private PowerBar powerBar;
     private AimArrow aimArrow;
     private Wind wind;
+    private SpecialBall specialBall;
 
     public GameEffects Effects { get; private set; }
+
+    // Lentääkö tulipallo juuri nyt
+    public bool IsBurning
+    {
+        get { return IsFlying && specialBall.Type == SpecialBall.BallType.Fire; }
+    }
 
     // Onko pallo ilmassa
     public bool IsFlying
@@ -56,6 +63,8 @@ public class BallScript : MonoBehaviour
         wind = gameObject.AddComponent<Wind>();
         wind.Setup(logic.scoreText.font);
         ChangeWind();
+        specialBall = gameObject.AddComponent<SpecialBall>();
+        specialBall.Setup(logic.scoreText.font);
         gameObject.AddComponent<SceneArt>().Setup(startPoint.position, wind);
         powerBar = gameObject.AddComponent<PowerBar>();
         aimArrow = gameObject.AddComponent<AimArrow>();
@@ -86,7 +95,7 @@ public class BallScript : MonoBehaviour
         {
             case State.Ready:
                 // Ensimmäinen painallus käynnistää nuolen
-                if (Input.GetKeyDown(KeyCode.Space))
+                if (GameInput.ActionDown())
                 {
                     aimTime = 0f;
                     UpdateAim();
@@ -96,7 +105,7 @@ public class BallScript : MonoBehaviour
 
             case State.Aiming:
                 // Toinen painallus lukitsee nuolen ja aloittaa latauksen
-                if (Input.GetKeyDown(KeyCode.Space))
+                if (GameInput.ActionDown())
                 {
                     holdTime = 0f;
                     state = State.Charging;
@@ -110,7 +119,7 @@ public class BallScript : MonoBehaviour
 
             case State.Charging:
                 // Voima nousee, kunnes nappi vapautetaan
-                if (Input.GetKey(KeyCode.Space))
+                if (GameInput.ActionHeld())
                 {
                     holdTime = Mathf.Min(holdTime + Time.deltaTime, maxHoldTime);
                     powerBar.SetPower(holdTime / maxHoldTime);
@@ -125,8 +134,8 @@ public class BallScript : MonoBehaviour
 
     void FixedUpdate()
     {
-        // Tuuli työntää palloa vain ilmassa
-        if (state == State.Flying)
+        // Tuuli työntää palloa vain ilmassa, eikä vaikuta raskaaseen palloon
+        if (state == State.Flying && specialBall.Type != SpecialBall.BallType.Heavy)
         {
             myRigidBody.AddForce(Vector2.right * wind.Level * windForce * myRigidBody.mass);
         }
@@ -154,8 +163,22 @@ public class BallScript : MonoBehaviour
         myRigidBody.linearVelocity = direction * holdTime * speedPerSecond;
         myRigidBody.gravityScale = 2;
         aimArrow.Hide();
-        Effects.Shoot(holdTime / maxHoldTime);
+        Effects.Shoot(holdTime / maxHoldTime, specialBall.TrailColor);
+
+        if (specialBall.Type != SpecialBall.BallType.Normal)
+        {
+            logic.UseSpecialBall();
+        }
         state = State.Flying;
+    }
+
+    // Valitsee seuraavan pallon, kun tuuli ja seinä on jo arvottu
+    public void PrepareNextBall(bool wallUp)
+    {
+        if (specialBall.Prepare(logic.SpecialReady, wallUp, wind.Level) && logic.HealthScore > 0)
+        {
+            Effects.PowerUp();
+        }
     }
 
     public void ResetBall()

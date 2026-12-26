@@ -18,6 +18,7 @@ public class ExitBorder : MonoBehaviour
 
         Ball.ResetBall(); // Palauttaa pallon alkuperäiseen paikkaan
         Target.DeleteHealthIfNotHitTarget();
+        Ball.PrepareNextBall(Target.IsWallUp);
 
         if (missed)
         {

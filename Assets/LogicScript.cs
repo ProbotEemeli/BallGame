@@ -18,13 +18,26 @@ public class LogicScript : MonoBehaviour
     public int centerPoints = 2;  // Osuma maalin keskelle
     public int maxMultiplier = 5; // Suurin kerroin
 
+    [Header("Palkinnot")]
+    public int hitsForSpecialBall = 3;  // Peräkkäiset osumat, joista saa erikoispallon
+    public int centersForExtraLife = 5; // Peräkkäiset keskiosumat, joista saa lisäelämän
+    public int fullHealthBonus = 10;    // Pisteet lisäelämän sijaan, jos elämät ovat täynnä
+
+    // Onko erikoispallo ansaittu ja käyttämättä
+    public bool SpecialReady { get; private set; }
+
     // Osumien määrä tässä pelissä
     public int Hits { get; private set; }
 
     private int multiplier = 1; // Seuraavan osuman kerroin
+    private int hitStreak = 0;    // Osumat kohti seuraavaa erikoispalloa
+    private int centerStreak = 0; // Peräkkäiset keskiosumat
+    private int maxHealth;
     private int bestScore;
     private Text bestScoreText;
     private Text comboText;
+    private Text specialText;
+    private Text centerText;
     private bool newBest = false; // Rikottiinko ennätys tässä pelissä
     private GameMenu menu;
     private Image[] hearts;
@@ -38,6 +51,7 @@ public class LogicScript : MonoBehaviour
     private void Start()
     {
         bestScore = PlayerPrefs.GetInt(BestScoreKey, 0);
+        maxHealth = HealthScore;
 
         // Suuretkin pisteet mahtuvat näkyviin
         scoreText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -57,8 +71,13 @@ public class LogicScript : MonoBehaviour
         bestScoreText = CreateSmallText("Best Score", 0f);
         comboText = CreateSmallText("Combo", 60f);
         comboText.color = new Color(1f, 0.85f, 0.1f);
+        specialText = CreateSmallText("Special Ball Progress", 120f);
+        specialText.fontSize = 36;
+        centerText = CreateSmallText("Extra Life Progress", 170f);
+        centerText.fontSize = 36;
         UpdateBestScoreText();
         UpdateComboText();
+        UpdateRewardTexts();
 
         menu = gameObject.AddComponent<GameMenu>();
         menu.Setup(this, scoreText.font, bestScore);
@@ -73,13 +92,15 @@ public class LogicScript : MonoBehaviour
     }
 
     // center: osuiko pallo maalin keskelle, position: osumakohta pelimaailmassa
-    public void addScore(bool center, Vector3 position)
+    // Palauttaa true, jos osumasta sai lisäelämän (tai bonuspisteet täysillä elämillä)
+    public bool addScore(bool center, Vector3 position)
     {
         int points = (center ? centerPoints : edgePoints) * multiplier;
         playerScore = playerScore + points;
         Hits = Hits + 1;
+        ShowPopup("+" + points, center, position);
+        bool extraLife = UpdateRewards(center, position);
         scoreText.text = playerScore.ToString();
-        ShowPopup(points, center, position);
 
         // Peräkkäiset osumat kasvattavat kerrointa
         multiplier = Mathf.Min(multiplier + 1, maxMultiplier);
@@ -94,6 +115,65 @@ public class LogicScript : MonoBehaviour
             PlayerPrefs.Save();
             UpdateBestScoreText();
         }
+
+        return extraLife;
+    }
+
+    // Laskee osumasarjat ja antaa niistä palkinnot
+    private bool UpdateRewards(bool center, Vector3 position)
+    {
+        // Uutta erikoispalloa kerätään vasta, kun edellinen on käytetty
+        if (!SpecialReady)
+        {
+            hitStreak = hitStreak + 1;
+            if (hitStreak >= hitsForSpecialBall)
+            {
+                hitStreak = 0;
+                SpecialReady = true;
+            }
+        }
+
+        bool extraLife = false;
+        centerStreak = center ? centerStreak + 1 : 0;
+        if (centerStreak >= centersForExtraLife)
+        {
+            centerStreak = 0;
+            extraLife = true;
+            Vector3 popupPosition = position + Vector3.up * 6f;
+
+            if (HealthScore < maxHealth)
+            {
+                HealthScore = HealthScore + 1;
+                HealthscoreText.text = HealthScore.ToString();
+                UpdateHearts();
+                ShowPopup("+1 LIFE", true, popupPosition);
+            }
+            else
+            {
+                playerScore = playerScore + fullHealthBonus;
+                ShowPopup("BONUS +" + fullHealthBonus, true, popupPosition);
+            }
+        }
+
+        UpdateRewardTexts();
+        return extraLife;
+    }
+
+    // Kutsutaan, kun erikoispallo laukaistaan
+    public void UseSpecialBall()
+    {
+        SpecialReady = false;
+        UpdateRewardTexts();
+    }
+
+    private void UpdateRewardTexts()
+    {
+        specialText.text = SpecialReady
+            ? "SPECIAL BALL READY"
+            : "SPECIAL BALL " + hitStreak + "/" + hitsForSpecialBall;
+        centerText.text = centerStreak > 0
+            ? "EXTRA LIFE " + centerStreak + "/" + centersForExtraLife
+            : "";
     }
 
     public void deleteHealthScore()
@@ -102,8 +182,11 @@ public class LogicScript : MonoBehaviour
         HealthscoreText.text = HealthScore.ToString();
         UpdateHearts();
 
-        // Huti nollaa kertoimen
+        // Huti nollaa kertoimen ja sarjat, mutta jo ansaittu erikoispallo säilyy
         multiplier = 1;
+        hitStreak = 0;
+        centerStreak = 0;
+        UpdateRewardTexts();
         UpdateComboText();
     }
 
@@ -202,11 +285,11 @@ public class LogicScript : MonoBehaviour
     }
 
     // Näyttää saadut pisteet osumakohdassa: keltainen = keskelle, valkoinen = reunaan
-    private void ShowPopup(int points, bool center, Vector3 position)
+    private void ShowPopup(string message, bool center, Vector3 position)
     {
         Text popupText = Instantiate(scoreText, scoreText.transform.parent);
         popupText.name = "Score Popup";
-        popupText.text = "+" + points;
+        popupText.text = message;
         popupText.fontSize = center ? 90 : 64;
         popupText.color = center ? new Color(1f, 0.85f, 0.1f) : Color.white;
         popupText.alignment = TextAnchor.MiddleCenter;

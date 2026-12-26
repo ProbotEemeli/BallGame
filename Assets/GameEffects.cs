@@ -23,9 +23,9 @@ public class GameEffects : MonoBehaviour
     private const float TrailSpacing = 1.2f; // Vanan pisteiden väli
     private const float ShakeDuration = 0.25f;
 
-    private static readonly Color TrailColor = new Color(1f, 1f, 1f);
     private static readonly Color HitColorA = new Color(1f, 0.85f, 0.1f);
     private static readonly Color HitColorB = new Color(1f, 0.35f, 0.1f);
+    private static readonly Color WoodColor = new Color(0.72f, 0.49f, 0.28f);
 
     private float volume = 0.7f;
     private float shakeStrength = 0.8f;
@@ -35,6 +35,7 @@ public class GameEffects : MonoBehaviour
     private int ballSortingOrder = 0;
 
     private bool trailOn = false;
+    private Color trailColor = Color.white;
     private Vector3 lastTrailPosition;
 
     private Transform cameraTransform;
@@ -45,6 +46,8 @@ public class GameEffects : MonoBehaviour
     private AudioClip shootSound;
     private AudioClip hitSound;
     private AudioClip missSound;
+    private AudioClip bounceSound;
+    private AudioClip powerUpSound;
     private AudioClip gameOverSound;
 
     void Awake()
@@ -56,6 +59,8 @@ public class GameEffects : MonoBehaviour
         shootSound = LoadSound("Shoot");
         hitSound = LoadSound("Hit");
         missSound = LoadSound("Miss");
+        bounceSound = LoadSound("Bounce");
+        powerUpSound = LoadSound("PowerUp");
         gameOverSound = LoadSound("GameOver");
 
         if (Camera.main != null)
@@ -74,8 +79,9 @@ public class GameEffects : MonoBehaviour
     }
 
     // power: 0 = heikoin, 1 = voimakkain laukaus
-    public void Shoot(float power)
+    public void Shoot(float power, Color ballTrailColor)
     {
+        trailColor = ballTrailColor;
         PlaySound(shootSound, Mathf.Lerp(0.5f, 1f, power));
         lastTrailPosition = transform.position;
         trailOn = true;
@@ -98,6 +104,47 @@ public class GameEffects : MonoBehaviour
             Emit(position, velocity, 30f, Random.Range(0.6f, 1.4f), color, 1f,
                 Random.Range(0.4f, 0.8f), ballSortingOrder + 2);
         }
+    }
+
+    // Pallo osuu esteeseen; kova osuma kuuluu ja näkyy enemmän
+    public void Bounce(Vector2 position, float speed)
+    {
+        if (speed < 5f)
+        {
+            return;
+        }
+
+        float strength = Mathf.Clamp01(speed / 60f);
+        PlaySound(bounceSound, Mathf.Lerp(0.3f, 1f, strength));
+
+        int splinters = Mathf.RoundToInt(Mathf.Lerp(3f, 14f, strength));
+        for (int i = 0; i < splinters; i++)
+        {
+            Vector2 velocity = Random.insideUnitCircle.normalized * Random.Range(5f, 16f);
+            Emit(position, velocity, 40f, Random.Range(0.4f, 0.9f), WoodColor, 1f,
+                Random.Range(0.3f, 0.6f), ballSortingOrder + 2);
+        }
+    }
+
+    // Tulipallo rikkoo seinän
+    public void BreakWall(Vector2 position)
+    {
+        PlaySound(bounceSound, 1f);
+        shakeTimeLeft = ShakeDuration;
+
+        for (int i = 0; i < 40; i++)
+        {
+            Vector2 velocity = Random.insideUnitCircle.normalized * Random.Range(8f, 30f);
+            Color color = i % 2 == 0 ? WoodColor : Color.Lerp(HitColorA, HitColorB, Random.value);
+            Emit(position, velocity, 40f, Random.Range(0.7f, 1.8f), color, 1f,
+                Random.Range(0.4f, 0.9f), ballSortingOrder + 2);
+        }
+    }
+
+    // Erikoispallo tai lisäelämä ansaittu
+    public void PowerUp()
+    {
+        PlaySound(powerUpSound, 0.8f);
     }
 
     public void Miss()
@@ -150,7 +197,7 @@ public class GameEffects : MonoBehaviour
         {
             Vector2 next = Vector2.MoveTowards(lastTrailPosition, ballPosition, TrailSpacing);
             lastTrailPosition = new Vector3(next.x, next.y, ballPosition.z);
-            Emit(next, Vector2.zero, 0f, 3f, TrailColor, 0.35f, 0.35f, ballSortingOrder - 1);
+            Emit(next, Vector2.zero, 0f, 3f, trailColor, 0.35f, 0.35f, ballSortingOrder - 1);
         }
     }
 
@@ -275,7 +322,7 @@ public class GameEffects : MonoBehaviour
     {
         if (clip != null)
         {
-            audioSource.PlayOneShot(clip, volume * loudness);
+            audioSource.PlayOneShot(clip, volume * loudness * GameSettings.SoundVolume);
         }
     }
 }

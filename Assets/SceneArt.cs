@@ -8,6 +8,8 @@ public class SceneArt : MonoBehaviour
     private const float GroundY = -27f;       // Tolpan alapää, jää maan taakse
     private const float PoleWidth = 1.4f;
     private const float CloudEdge = 75f;      // Pilvi siirtyy tämän jälkeen toiselle reunalle
+    private const float ViewHalfHeight = 30f; // Kameran koko 16:9-näytöllä
+    private const float ViewAspect = 16f / 9f;
 
     private Material material;
     private int sortingLayer = 0;
@@ -30,8 +32,9 @@ public class SceneArt : MonoBehaviour
         }
 
         // Piirtojärjestys: pallo ja maali ovat tasolla 0
-        CreateSprite("Background", new Vector2(0f, 0f), new Vector2(128f, 64f), -10);
-        CreateSprite("Ground", new Vector2(0f, -28f), new Vector2(128f, 10f), 5);
+        float scale = FitToScreen();
+        CreateSprite("Background", new Vector2(0f, 32f * scale - 32f), new Vector2(128f, 64f) * scale, -10);
+        CreateSprite("Ground", new Vector2(0f, -28f), new Vector2(128f * scale, 10f), 5);
 
         clouds = new Transform[]
         {
@@ -39,6 +42,29 @@ public class SceneArt : MonoBehaviour
             CreateSprite("Cloud", new Vector2(4f, 15f), new Vector2(15f, 7.1f), -9),
             CreateSprite("Cloud", new Vector2(33f, 23f), new Vector2(18f, 8.5f), -9)
         };
+    }
+
+    // Sovittaa näkymän eri muotoisille näytöille: koko pelialue näkyy aina.
+    // Palauttaa, kuinka paljon taustaa pitää suurentaa, jotta se peittää ruudun.
+    private static float FitToScreen()
+    {
+        Camera view = Camera.main;
+        if (view == null)
+        {
+            return 1f;
+        }
+
+        // Kapealla näytöllä kamera loittonee, mutta maa pysyy ruudun alareunassa
+        float halfHeight = ViewHalfHeight * Mathf.Max(1f, ViewAspect / view.aspect);
+        view.orthographicSize = halfHeight;
+        Vector3 position = view.transform.position;
+        position.y = halfHeight - ViewHalfHeight;
+        view.transform.position = position;
+
+        // Kahden yksikön vara kameran tärähdykselle
+        float neededWidth = (halfHeight * view.aspect + 2f) / 64f;
+        float neededHeight = (2f * halfHeight + 4f) / 64f;
+        return Mathf.Max(1f, neededWidth, neededHeight);
     }
 
     // startPosition: pallon lähtöpaikka, sceneWind: tuuli, joka liikuttaa pilviä

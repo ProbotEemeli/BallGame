@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <link rel="icon" href="TemplateData/icon.png">
+  <link rel="stylesheet" href="TemplateData/style.css">
+</head>
+<body>
+  <div id="game">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="loading">
+      <img src="TemplateData/icon.png" alt="">
+      <div id="track"><div id="fill"></div></div>
+      <div id="error"></div>
+    </div>
+  </div>
+  <div id="rotate">Turn your phone sideways for a bigger view</div>
+  <script>
+    var canvas = document.getElementById("unity-canvas");
+    // Pitkä painallus lataa voimaa eikä avaa selaimen valikkoa
+    canvas.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+    var buildUrl = "Build";
+    var config = {
+      dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+      frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+      workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+      codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}
+    };
+
+    // Hyvin tarkoilla näytöillä rajoitetaan piirtotarkkuutta, jotta peli pyörii sulavasti
+    config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+    function showError(message) {
+      var box = document.getElementById("error");
+      box.textContent = "The game could not be loaded: " + message;
+      box.style.display = "block";
+    }
+
+    var script = document.createElement("script");
+    script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (progress) {
+        document.getElementById("fill").style.width = 100 * progress + "%";
+      }).then(function () {
+        document.getElementById("loading").style.display = "none";
+        canvas.focus();
+      }).catch(showError);
+    };
+    script.onerror = function () { showError("missing file"); };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
