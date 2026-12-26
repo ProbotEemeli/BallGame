@@ -279,7 +279,7 @@ public class GameMenu : MonoBehaviour
         button.navigation = navigation;
 
         // Napin painaminen ei käynnistä tähtäystä
-        GameInput.IgnoredArea = rect;
+        GameInput.IgnoreArea(rect);
     }
 
     private void CreateStartPanel(Transform canvas, int bestScore)
@@ -301,11 +301,19 @@ public class GameMenu : MonoBehaviour
 
         // Ohjeet laitteen mukaan
         bool mobile = Application.isMobilePlatform;
-        CreateText(panel, (mobile ? "TAP" : "SPACE OR CLICK") + ": START AIMING", 36, Color.white, -250f);
-        CreateText(panel, (mobile ? "TAP AGAIN" : "AGAIN") + ": LOCK AIM, HOLD FOR POWER", 36, Color.white, -305f);
-        CreateText(panel, mobile ? "RELEASE: SHOOT" : "RELEASE: SHOOT     ESC OR P: PAUSE", 36, Color.white, -360f);
-        CreateText(panel, logic.hitsForSpecialBall + " HITS IN A ROW: SPECIAL BALL", 32, Yellow, -425f);
-        CreateText(panel, logic.centersForExtraLife + " CENTER HITS IN A ROW: EXTRA LIFE", 32, Yellow, -475f);
+        CreateText(panel, (mobile ? "TAP" : "SPACE OR CLICK") + ": START AIMING", 32, Color.white, -225f);
+        CreateText(panel, (mobile ? "TAP AGAIN" : "AGAIN") + ": LOCK AIM, HOLD FOR POWER", 32, Color.white, -270f);
+        CreateText(panel, mobile ? "RELEASE: SHOOT" : "RELEASE: SHOOT     ESC OR P: PAUSE", 32, Color.white, -315f);
+        CreateText(panel, mobile ? "IN FLIGHT: TAP BOOST OR PARACHUTE" : "IN FLIGHT: W = BOOST     S = PARACHUTE", 32, Color.white, -360f);
+        CreateText(panel, BallCombo() + " HITS IN A ROW: BOOST OR PARACHUTE", 30, Yellow, -410f);
+        CreateText(panel, logic.hitsForSpecialBall + " HITS IN A ROW: SPECIAL BALL", 30, Yellow, -452f);
+        CreateText(panel, logic.centersForExtraLife + " CENTER HITS IN A ROW: EXTRA LIFE", 30, Yellow, -494f);
+    }
+
+    private static int BallCombo()
+    {
+        BallScript ball = FindFirstObjectByType<BallScript>();
+        return ball != null ? ball.comboForPowerUp : 0;
     }
 
     private void CreatePausePanel(Transform canvas)

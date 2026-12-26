@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Pelin ainoa toiminto: välilyönti, hiiren vasen nappi tai kosketus mihin tahansa kohtaan ruutua.
@@ -6,8 +7,15 @@ public static class GameInput
 {
     private static bool pointerStarted = false;
 
-    // Alue, jonka painaminen ei ole pelitoiminto (taukonappi)
-    public static RectTransform IgnoredArea { get; set; }
+    // Alueet, joiden painaminen ei ole pelitoiminto (ruudun napit)
+    private static readonly List<RectTransform> ignoredAreas = new List<RectTransform>();
+
+    public static void IgnoreArea(RectTransform area)
+    {
+        // Edellisen pelin tuhotut napit pois listalta
+        ignoredAreas.RemoveAll(old => old == null);
+        ignoredAreas.Add(area);
+    }
 
     // Painettiinko toiminto juuri nyt
     public static bool ActionDown()
@@ -24,8 +32,15 @@ public static class GameInput
 
     private static bool IsOverIgnoredArea()
     {
-        return IgnoredArea != null
-            && IgnoredArea.gameObject.activeInHierarchy
-            && RectTransformUtility.RectangleContainsScreenPoint(IgnoredArea, Input.mousePosition, null);
+        foreach (RectTransform area in ignoredAreas)
+        {
+            if (area != null && area.gameObject.activeInHierarchy
+                && RectTransformUtility.RectangleContainsScreenPoint(area, Input.mousePosition, null))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

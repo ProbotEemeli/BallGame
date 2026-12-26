@@ -48,6 +48,8 @@ public class GameEffects : MonoBehaviour
     private AudioClip missSound;
     private AudioClip bounceSound;
     private AudioClip powerUpSound;
+    private AudioClip boostSound;
+    private AudioClip parachuteSound;
     private AudioClip gameOverSound;
 
     void Awake()
@@ -61,6 +63,8 @@ public class GameEffects : MonoBehaviour
         missSound = LoadSound("Miss");
         bounceSound = LoadSound("Bounce");
         powerUpSound = LoadSound("PowerUp");
+        boostSound = LoadSound("Boost");
+        parachuteSound = LoadSound("Parachute");
         gameOverSound = LoadSound("GameOver");
 
         if (Camera.main != null)
@@ -141,7 +145,30 @@ public class GameEffects : MonoBehaviour
         }
     }
 
-    // Erikoispallo tai lisäelämä ansaittu
+    // Räjäytys pallon alla
+    public void Boost(Vector2 position)
+    {
+        PlaySound(boostSound, 1f);
+        shakeTimeLeft = ShakeDuration * 0.6f;
+
+        for (int i = 0; i < 28; i++)
+        {
+            // Liekit ja savu lentävät alaspäin
+            Vector2 velocity = Random.insideUnitCircle.normalized * Random.Range(8f, 24f);
+            velocity.y = -Mathf.Abs(velocity.y);
+            bool smoke = i % 3 == 0;
+            Color color = smoke ? new Color(0.3f, 0.33f, 0.36f) : Color.Lerp(HitColorA, HitColorB, Random.value);
+            Emit(position, velocity, 5f, Random.Range(1f, smoke ? 2.6f : 1.8f), color, 0.9f,
+                Random.Range(0.3f, 0.7f), ballSortingOrder + 2);
+        }
+    }
+
+    public void Parachute()
+    {
+        PlaySound(parachuteSound, 1f);
+    }
+
+    // Erikoispallo, lisätoiminto tai lisäelämä ansaittu
     public void PowerUp()
     {
         PlaySound(powerUpSound, 0.8f);

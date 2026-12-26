@@ -99,7 +99,14 @@ public class TargetHit : MonoBehaviour
         if (ball != null)
         {
             ball.Effects.Hit(hitPoint);
-            if (extraLife)
+
+            string reward = ball.PowerUps.OnTargetHit(logic.Streak);
+            if (reward != "")
+            {
+                logic.ShowPopup(reward, true, hitPoint + Vector2.down * 6f);
+            }
+
+            if (extraLife || reward != "")
             {
                 ball.Effects.PowerUp();
             }

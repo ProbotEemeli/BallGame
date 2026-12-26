@@ -103,6 +103,7 @@ public class Obstacle : MonoBehaviour
     {
         if (collision.collider == ballCollider)
         {
+            ball.PowerUps.CloseParachute();
             ball.Effects.Bounce(collision.GetContact(0).point, collision.relativeVelocity.magnitude);
         }
     }

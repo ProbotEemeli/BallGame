@@ -26,6 +26,9 @@ public class LogicScript : MonoBehaviour
     // Onko erikoispallo ansaittu ja käyttämättä
     public bool SpecialReady { get; private set; }
 
+    // Peräkkäiset osumat; huti nollaa
+    public int Streak { get; private set; }
+
     // Osumien määrä tässä pelissä
     public int Hits { get; private set; }
 
@@ -98,6 +101,7 @@ public class LogicScript : MonoBehaviour
         int points = (center ? centerPoints : edgePoints) * multiplier;
         playerScore = playerScore + points;
         Hits = Hits + 1;
+        Streak = Streak + 1;
         ShowPopup("+" + points, center, position);
         bool extraLife = UpdateRewards(center, position);
         scoreText.text = playerScore.ToString();
@@ -184,6 +188,7 @@ public class LogicScript : MonoBehaviour
 
         // Huti nollaa kertoimen ja sarjat, mutta jo ansaittu erikoispallo säilyy
         multiplier = 1;
+        Streak = 0;
         hitStreak = 0;
         centerStreak = 0;
         UpdateRewardTexts();
@@ -285,7 +290,7 @@ public class LogicScript : MonoBehaviour
     }
 
     // Näyttää saadut pisteet osumakohdassa: keltainen = keskelle, valkoinen = reunaan
-    private void ShowPopup(string message, bool center, Vector3 position)
+    public void ShowPopup(string message, bool center, Vector3 position)
     {
         Text popupText = Instantiate(scoreText, scoreText.transform.parent);
         popupText.name = "Score Popup";

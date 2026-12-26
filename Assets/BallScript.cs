@@ -30,6 +30,12 @@ public class BallScript : MonoBehaviour
     public int maxWind = 10;               // Suurin mahdollinen tuuli, 0 = ei tuulta
     public float windForce = 1f;           // Paljonko yksi tuulen taso kiihdyttää palloa
 
+    [Header("Lisätoiminnot")]
+    public int comboForPowerUp = 2;     // Joka monennesta peräkkäisestä osumasta saa lisätoiminnon
+    public int maxPowerUps = 3;         // Montako kutakin voi olla kerralla
+    public float boostSpeed = 24f;      // Räjäytyksen antama nopeus ylöspäin
+    public float parachuteDrag = 1.8f;  // Laskuvarjon jarrutus; suurempi = hitaampi lento
+
     [Header("Efektit")]
     [Range(0f, 1f)] public float soundVolume = 0.7f; // Äänten voimakkuus
     [Range(0f, 3f)] public float cameraShake = 0.8f; // Kameran tärähdys osumasta, 0 = ei tärähdystä
@@ -44,6 +50,7 @@ public class BallScript : MonoBehaviour
     private SpecialBall specialBall;
 
     public GameEffects Effects { get; private set; }
+    public PowerUps PowerUps { get; private set; }
 
     // Lentääkö tulipallo juuri nyt
     public bool IsBurning
@@ -70,6 +77,8 @@ public class BallScript : MonoBehaviour
         aimArrow = gameObject.AddComponent<AimArrow>();
         Effects = gameObject.AddComponent<GameEffects>();
         Effects.Setup(soundVolume, cameraShake);
+        PowerUps = gameObject.AddComponent<PowerUps>();
+        PowerUps.Setup(this, logic.scoreText.font);
     }
 
     void Update()
@@ -193,5 +202,6 @@ public class BallScript : MonoBehaviour
         powerBar.SetPower(0f);
         ChangeWind();
         state = State.Ready;
+        PowerUps.EndFlight();
     }
 }
